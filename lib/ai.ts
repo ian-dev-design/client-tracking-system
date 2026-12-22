@@ -5,7 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { targetSummary } from "@/lib/defaults";
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-opus-5-6";
 
 export const aiEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
@@ -25,7 +25,11 @@ async function askJson<T>(system: string, user: string, schema: Record<string, u
       messages: [{ role: "user", content: user }],
       output_config: { format: { type: "json_schema", schema } },
     });
-    if (res.stop_reason === "refusal") return null;
+    // Only a finished reply is safe to use: a refusal, a schema failure or a cut-off reply can hold partial JSON.
+    if (res.stop_reason !== "end_turn") {
+      console.error("AI reply not usable, stop reason:", res.stop_reason);
+      return null;
+    }
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     return JSON.parse(text) as T;
   } catch (err) {
